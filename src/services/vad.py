@@ -1,4 +1,6 @@
+import asyncio
 import enum
+from functools import partial
 
 import numpy as np
 import structlog
@@ -20,23 +22,34 @@ class VADEvent(enum.Enum):
 
 
 class VADSegmenter:
-    """Per-session VAD state machine using Silero VAD (ONNX).
-
-    Creates its own model instance — Silero VAD is stateful (RNN hidden state)
-    and cannot be shared across sessions.
-    """
+    @classmethod
+    async def create(
+        cls,
+        threshold: float = 0.5,
+        min_silence_ms: int = 500,
+        max_segment_sec: float = 30.0,
+    ) -> "VADSegmenter":
+        loop = asyncio.get_running_loop()
+        model = await loop.run_in_executor(None, partial(load_silero_vad, onnx=True))
+        return cls(
+            threshold=threshold,
+            min_silence_ms=min_silence_ms,
+            max_segment_sec=max_segment_sec,
+            model=model,
+        )
 
     def __init__(
         self,
         threshold: float = 0.5,
         min_silence_ms: int = 500,
         max_segment_sec: float = 30.0,
+        model: Any | None = None,
     ) -> None:
         self._threshold = threshold
         self._min_silence_samples = int(min_silence_ms * SAMPLE_RATE / 1000)
         self._max_segment_samples = int(max_segment_sec * SAMPLE_RATE)
 
-        self._model = load_silero_vad(onnx=True)
+        self._model = model if model is not None else load_silero_vad(onnx=True)
 
         self._in_speech = False
         self._speech_buffer = bytearray()
@@ -64,7 +77,7 @@ class VADSegmenter:
                 if not self._in_speech:
                     self._in_speech = True
 
-                if self._speech_only_samples >= self._max_segment_samples:
+                if len(self._speech_buffer) // 2 >= self._max_segment_samples:
                     events.append((VADEvent.FORCE_TRANSCRIBE, bytes(self._speech_buffer)))
                     self._reset_segment()
             else:
@@ -72,7 +85,10 @@ class VADSegmenter:
                     self._silence_samples += WINDOW_SAMPLES
                     self._speech_buffer.extend(window)
 
-                    if self._silence_samples >= self._min_silence_samples:
+                    if len(self._speech_buffer) // 2 >= self._max_segment_samples:
+                        events.append((VADEvent.FORCE_TRANSCRIBE, bytes(self._speech_buffer)))
+                        self._reset_segment()
+                    elif self._silence_samples >= self._min_silence_samples:
                         events.append((VADEvent.PHRASE_END, bytes(self._speech_buffer)))
                         self._reset_segment()
 
