@@ -10,12 +10,15 @@ alwaysApply: false
 
 - Framework: pytest with pytest-asyncio (`asyncio_mode = "auto"`)
 - HTTP client: httpx `AsyncClient` with `ASGITransport`
+- WebSocket client: Starlette `TestClient` (sync) with mocked services
 - Shared fixtures live in `tests/conftest.py`
 
 ## File Structure
 
-Mirror `src/api/endpoints/` in `tests/api/`:
+Mirror source structure in tests:
 - `src/api/endpoints/health.py` → `tests/api/test_health.py`
+- `src/api/endpoints/transcribe.py` → `tests/api/test_transcribe.py`
+- `src/services/vad.py` → `tests/services/test_vad.py`
 
 ## Writing Tests
 
@@ -29,10 +32,19 @@ async def test_example(client: AsyncClient) -> None:
     assert response.json() == {"key": "value"}
 ```
 
+## Mocking Services
+
+When mocking `faster_whisper.WhisperModel.transcribe`, use `side_effect` (not `return_value`) to avoid iterator exhaustion:
+
+```python
+mock_segment = MagicMock()
+mock_segment.text = "hello"
+service._model.transcribe.side_effect = lambda *a, **kw: (iter([mock_segment]), None)
+```
+
 ## Rules
 
-- All tests are `async def`
+- All async tests are `async def`; WebSocket tests using `TestClient` are sync `def`
 - Use the `client` fixture from `conftest.py` — do not create clients manually
-- No `__init__.py` in test directories
 - Type-annotate test function signatures
 - Run with `make test`
