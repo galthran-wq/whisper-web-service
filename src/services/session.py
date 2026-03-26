@@ -32,7 +32,7 @@ class TranscriptionSession:
 
     async def start(self) -> None:
         await self._decoder.start()
-        self._vad = VADSegmenter(
+        self._vad = await VADSegmenter.create(
             threshold=self._settings.vad_threshold,
             min_silence_ms=self._settings.vad_min_silence_ms,
             max_segment_sec=self._settings.max_segment_sec,
@@ -67,20 +67,21 @@ class TranscriptionSession:
             return
 
         try:
-            remaining_pcm = await self._decoder.flush()
-            if remaining_pcm:
-                events = self._vad.process_chunk(remaining_pcm)
-                for event_type, audio_data in events:
-                    if event_type in (VADEvent.PHRASE_END, VADEvent.FORCE_TRANSCRIBE):
-                        await self._transcribe_and_send_final(audio_data)
-        except AudioDecoderError:
-            pass
+            try:
+                remaining_pcm = await self._decoder.flush()
+                if remaining_pcm:
+                    events = self._vad.process_chunk(remaining_pcm)
+                    for event_type, audio_data in events:
+                        if event_type in (VADEvent.PHRASE_END, VADEvent.FORCE_TRANSCRIBE):
+                            await self._transcribe_and_send_final(audio_data)
+            except AudioDecoderError:
+                pass
 
-        remaining_speech = self._vad.get_remaining_speech()
-        if remaining_speech:
-            await self._transcribe_and_send_final(remaining_speech)
-
-        await self._send(TranscriptionEnd().model_dump_json())
+            remaining_speech = self._vad.get_remaining_speech()
+            if remaining_speech:
+                await self._transcribe_and_send_final(remaining_speech)
+        finally:
+            await self._send(TranscriptionEnd().model_dump_json())
 
     async def close(self) -> None:
         await self._decoder.close()
