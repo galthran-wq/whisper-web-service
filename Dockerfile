@@ -9,12 +9,18 @@ RUN uv sync --frozen --no-dev --no-install-project
 
 FROM python:3.12-slim
 
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 COPY --from=builder /app/.venv .venv
 COPY src/ src/
 
 ENV PATH="/app/.venv/bin:$PATH"
+
+VOLUME /models
+ENV MODEL_CACHE_DIR=/models
 
 EXPOSE 8000
 

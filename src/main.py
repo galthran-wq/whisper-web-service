@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -9,6 +10,8 @@ from src.api.router import router
 from src.config import settings
 from src.core.exceptions import register_exception_handlers
 from src.core.middleware import register_middleware
+from src.dependencies import init_services
+from src.services.transcription import TranscriptionService
 
 logger = structlog.get_logger()
 
@@ -34,6 +37,21 @@ def configure_logging() -> None:
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     configure_logging()
     logger.info("startup", app_name=settings.app_name)
+
+    loop = asyncio.get_running_loop()
+
+    transcription_service = TranscriptionService()
+    await loop.run_in_executor(
+        None,
+        transcription_service.load_model,
+        settings.model_size,
+        settings.compute_type,
+        settings.cpu_threads,
+        settings.model_cache_dir,
+    )
+
+    init_services(transcription_service)
+
     yield
     logger.info("shutdown", app_name=settings.app_name)
 
