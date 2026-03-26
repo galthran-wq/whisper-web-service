@@ -14,10 +14,10 @@ alwaysApply: false
 
 ```python
 from src.api.endpoints import <domain>
-router.include_router(<domain>.router, prefix="/<domain>", tags=["<domain>"])
+router.include_router(<domain>.router, tags=["<domain>"])
 ```
 
-## Endpoint File Pattern
+## HTTP Endpoint Pattern
 
 ```python
 from fastapi import APIRouter, Depends
@@ -32,10 +32,37 @@ async def create_something(body: SomeRequest) -> SomeResponse:
     ...
 ```
 
+## WebSocket Endpoint Pattern
+
+```python
+from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+
+router = APIRouter()
+
+
+@router.websocket("/ws/<domain>")
+async def ws_handler(
+    websocket: WebSocket,
+    service: SomeService = Depends(get_service),  # noqa: B008
+) -> None:
+    await websocket.accept()
+    try:
+        while True:
+            data = await websocket.receive_bytes()
+            ...
+    except WebSocketDisconnect:
+        ...
+    finally:
+        # cleanup resources
+        ...
+```
+
 ## Rules
 
 - One `router = APIRouter()` per file
 - Endpoints are async
 - Use Pydantic models for request bodies and responses (return type annotation serves as `response_model`)
 - Delegate business logic to `src/services/` — keep handlers thin
-- Use `Depends()` for shared dependencies
+- Use `Depends()` for shared dependencies (add `# noqa: B008` for ruff)
+- WebSocket handlers: use `safe_send` wrapper to handle disconnected clients
+- WebSocket cleanup: use nested `try/finally` to guarantee resource cleanup even if `finish()` fails
