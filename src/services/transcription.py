@@ -18,12 +18,13 @@ class TranscriptionService:
         self,
         model_size: str,
         compute_type: str,
+        device: str,
         cpu_threads: int,
         cache_dir: str,
     ) -> None:
         self._model = WhisperModel(
             model_size,
-            device="cpu",
+            device=device,
             compute_type=compute_type,
             cpu_threads=cpu_threads,
             download_root=cache_dir,

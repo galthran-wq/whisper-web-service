@@ -14,6 +14,7 @@ class Settings(BaseSettings):
 
     model_size: str = "small"
     compute_type: str = "int8"
+    device: str = "cpu"
     cpu_threads: int = 4
     language: str | None = None
     vad_threshold: float = 0.5

@@ -21,11 +21,13 @@ class TranscriptionSession:
         settings: Settings,
         send_callback: Callable[[str], Awaitable[None]],
         session_id: str,
+        language: str | None = None,
     ) -> None:
         self._transcription = transcription_service
         self._settings = settings
         self._send = send_callback
         self._session_id = session_id
+        self._language = language if language is not None else self._settings.language
         self._decoder = AudioDecoder()
         self._vad: VADSegmenter | None = None
         self._last_partial_time: float = 0.0
@@ -88,7 +90,7 @@ class TranscriptionSession:
 
     async def _transcribe_and_send_final(self, audio_data: bytes) -> None:
         try:
-            text = await self._transcription.transcribe(audio_data, self._settings.language)
+            text = await self._transcription.transcribe(audio_data, self._language)
             if text:
                 await self._send(TranscriptionFinal(text=text).model_dump_json())
         except Exception:
@@ -101,7 +103,7 @@ class TranscriptionSession:
             return
 
         try:
-            text = await self._transcription.try_transcribe(audio_data, self._settings.language)
+            text = await self._transcription.try_transcribe(audio_data, self._language)
             if text is None:
                 return
             if text:

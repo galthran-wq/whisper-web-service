@@ -99,6 +99,12 @@ class AudioDecoder:
     async def read_available(self) -> bytes:
         self._check_error()
         chunks: list[bytes] = []
+        if self._pcm_queue.empty():
+            try:
+                chunk = await asyncio.wait_for(self._pcm_queue.get(), timeout=0.05)
+                chunks.append(chunk)
+            except (TimeoutError, asyncio.QueueEmpty):
+                pass
         while not self._pcm_queue.empty():
             try:
                 chunks.append(self._pcm_queue.get_nowait())

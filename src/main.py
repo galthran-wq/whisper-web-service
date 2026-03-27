@@ -46,6 +46,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         transcription_service.load_model,
         settings.model_size,
         settings.compute_type,
+        settings.device,
         settings.cpu_threads,
         settings.model_cache_dir,
     )

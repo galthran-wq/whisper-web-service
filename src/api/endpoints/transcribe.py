@@ -2,7 +2,7 @@ import contextlib
 from uuid import uuid4
 
 import structlog
-from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect
 
 from src.config import settings
 from src.dependencies import get_transcription_service
@@ -18,6 +18,7 @@ router = APIRouter()
 @router.websocket("/ws/transcribe")
 async def transcribe_websocket(
     websocket: WebSocket,
+    language: str | None = Query(default=None),
     transcription_service: TranscriptionService = Depends(get_transcription_service),  # noqa: B008
 ) -> None:
     await websocket.accept()
@@ -34,15 +35,23 @@ async def transcribe_websocket(
         settings=settings,
         send_callback=safe_send,
         session_id=session_id,
+        language=language,
     )
 
     try:
         await session.start()
         while True:
-            data = await websocket.receive_bytes()
-            await session.process_chunk(data)
+            message = await websocket.receive()
+            if message["type"] == "websocket.disconnect":
+                log.info("ws_session_disconnect")
+                return
+            if message.get("bytes"):
+                await session.process_chunk(message["bytes"])
+            elif message.get("text") == "stop":
+                break
     except WebSocketDisconnect:
         log.info("ws_session_disconnect")
+        return
     except Exception:
         log.exception("ws_session_error")
         await safe_send(TranscriptionError(message="Internal processing error").model_dump_json())
